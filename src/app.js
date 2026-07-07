@@ -3,7 +3,7 @@ const cookieParser = require("cookie-parser");
 
 
 
-const authRouter = require("./routes/auth.routes");
+
 
 const app = express();
 // global Middlewares
@@ -11,7 +11,19 @@ app.use(express.json());
 app.use(cookieParser());
 
 
-//routes
+/**
+ * - routes required
+ */
+
+const authRouter = require("./routes/auth.routes");
+const accountRouter = require("./routes/account.routes")
+const transactionRouter = require("./routes/transaction.routes");
+
+/**
+ * - use routes
+ */
 app.use("/api/auth",authRouter);
+app.use("/api/accounts",accountRouter);
+app.use("/api/transactions",transactionRouter);
 
 module.exports = app;

@@ -2,7 +2,8 @@ const transactionModel = require("../models/transaction.model");
 const ledgerModel = require("../models/ledger.model");
 const emailService = require("../services/email.service");
 const userModel = require("../models/user.model");
-
+const mongoose = require("mongoose");
+const accountModel = require("../models/account.model");
 
 async function createTransaction(req,res){
     const { fromAccount,toAccount,amount,idempotencyKey} = req.body;
@@ -14,8 +15,8 @@ async function createTransaction(req,res){
         })
     }
 
-    const fromUserAccount = await userModel.findOne({_id:fromAccount});
-    const toUserAccount = await userModel.findOne({_id:toAccount});
+    const fromUserAccount = await accountModel.findOne({_id:fromAccount});
+    const toUserAccount = await accountModel.findOne({_id:toAccount});
 
     if(!fromUserAccount || !toUserAccount){
         return res.status(400).json({
@@ -59,4 +60,59 @@ async function createTransaction(req,res){
         });
     }
 
+    //derive sender balance from ledger
+
+    const balance = await fromUserAccount.getBalance();
+
+    if(balance < amount){
+       return  res.status(400).json({
+            message:`Insufficient balance. Current Balance ${balance}`
+        });
+    }
+
+    // create Transaction
+
+    const session = await mongoose.startSession();
+    session.startTransaction();
+
+    const transaction = await transactionModel.create({
+        fromAccount,
+        toAccount,
+        amount,
+        idempotencyKey,
+        status:"PENDING"
+    },{session});
+
+    const debitLedgerEntry = await ledgerModel.create({
+        account:fromAccount,
+        amount:amount,
+        transaction:transaction._id,
+        type:"DEBIT"
+    },{session});
+
+    const creditLedgerEntry = await ledgerModel.create({
+        account:toAccount,
+        amount:amount,
+        transaction:transaction._id,
+        type:"CREDIT"
+    },{session});
+
+    transaction.status = "COMPLETED"
+
+    await transaction.save({session});
+
+    await session.commitTransaction();
+    session.endSession();
+
+    //send Transaction Email
+
+    await emailService.sendTransactionSuccessEmail(req.user.email,req.user.name,amount,toAccount);
+    
+    return res.status(201).json({
+        message:"Transaction completed successfully",
+        transaction: transaction
+    });
+
 }
+
+module.exports = {createTransaction};

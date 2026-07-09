@@ -20,6 +20,12 @@ const userSchema = new mongoose.Schema({
         required:[true,"You cannot create a user without password"],
         select:false,
         minlength:[6,"Password should be more than 5 characters"]
+    },
+    systemUser:{
+        type:Boolean,
+        default:false,
+        immutable:true,
+        select:false
     }
 },{
     timestamps:true

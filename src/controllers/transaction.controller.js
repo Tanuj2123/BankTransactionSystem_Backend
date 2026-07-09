@@ -15,8 +15,8 @@ async function createTransaction(req,res){
         })
     }
 
-    const fromUserAccount = await accountModel.findOne({_id:fromAccount});
-    const toUserAccount = await accountModel.findOne({_id:toAccount});
+    const fromUserAccount = await accountModel.findOne({user:fromAccount});
+    const toUserAccount = await accountModel.findOne({user:toAccount});
 
     if(!fromUserAccount || !toUserAccount){
         return res.status(400).json({
@@ -29,23 +29,23 @@ async function createTransaction(req,res){
     const isExisitingTransaction = await transactionModel.findOne({idempotencyKey:idempotencyKey});
 
     if(isExisitingTransaction){
-        if(isExisitingTransaction.status = "COMPLETED"){
+        if(isExisitingTransaction.status === "COMPLETED"){
             return res.status(200).json({
                 message:"Transaction already processed",
                 transaction: isExisitingTransaction
             });
         }
-        else if(isExisitingTransaction.status = "PENDING"){
+        else if(isExisitingTransaction.status === "PENDING"){
             return res.status(200).json({
                 message:"Transaction is still being processed",
             });
         }
-        else if(isExisitingTransaction.status = "FAILED"){
+        else if(isExisitingTransaction.status === "FAILED"){
             return res.status(500).json({
                 message:"Transaction was failed,retry",
             });
         }
-        else if(isExisitingTransaction.status = "FAILED"){
+        else if(isExisitingTransaction.status === "FAILED"){
            return  res.status(500).json({
                 message:"Transaction was reversed,retry",
                 });
@@ -75,29 +75,31 @@ async function createTransaction(req,res){
     const session = await mongoose.startSession();
     session.startTransaction();
 
-    const transaction = await transactionModel.create({
+    const transaction = new transactionModel({
         fromAccount,
         toAccount,
         amount,
         idempotencyKey,
         status:"PENDING"
-    },{session});
+    });
 
-    const debitLedgerEntry = await ledgerModel.create({
-        account:fromAccount,
+    const debitLedgerEntry = await ledgerModel.create([{
+        account:fromUserAccount._id,
         amount:amount,
         transaction:transaction._id,
         type:"DEBIT"
-    },{session});
+    }],{session});
 
-    const creditLedgerEntry = await ledgerModel.create({
-        account:toAccount,
+    const creditLedgerEntry = await ledgerModel.create([{
+        account:toUserAccount._id,
         amount:amount,
         transaction:transaction._id,
         type:"CREDIT"
-    },{session});
+    }],{session});
 
-    transaction.status = "COMPLETED"
+    transaction.status = "COMPLETED";
+
+
 
     await transaction.save({session});
 
@@ -115,4 +117,65 @@ async function createTransaction(req,res){
 
 }
 
-module.exports = {createTransaction};
+async function createInitialFundTransaction(req,res){
+    const {toAccount,amount,idempotencyKey} = req.body;
+
+    if(!toAccount || !amount || !idempotencyKey){
+        return res.status(400).json({
+            message:"toAccount,amount,idempotencyKey are required"
+        });
+    }
+
+    const toUserAccount = await accountModel.findOne({_id:toAccount});
+
+    if(!toUserAccount){
+        return res.status(400).json({
+            message:"Ivalid account"
+        });
+    }
+
+    const fromUserAccount = await accountModel.findOne({user:req.user._id});
+    if(!fromUserAccount){
+        return res.status(400).json({
+            message:"System user not found"
+        });
+    }
+
+    const session = await mongoose.startSession();
+    session.startTransaction();
+
+    const transaction = new transactionModel({
+        fromAccount: fromUserAccount._id,
+        toAccount,
+        amount,
+        idempotencyKey,
+        status:"PENDING"
+    });
+
+    const debitLedgerEntry = await ledgerModel.create([{
+        account:fromUserAccount._id,
+        amount:amount,
+        transaction:transaction._id,
+        type:"DEBIT"
+    }],{session});
+
+    const creditLedgerEntry = await ledgerModel.create([{
+        account:toAccount,
+        amount:amount,
+        transaction:transaction._id,
+        type:"CREDIT"
+    }],{session});
+
+    transaction.status = "COMPLETED";
+    await transaction.save({session});
+
+    await session.commitTransaction();
+    session.endSession();
+
+    return res.status(201).json({
+        message:"Intial funds transaction completed Successfully",
+        transaction
+    });
+}
+
+module.exports = {createTransaction,createInitialFundTransaction};

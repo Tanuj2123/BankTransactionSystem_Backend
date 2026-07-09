@@ -24,4 +24,34 @@ async function verifyToken(req,res,next){
     }
 }
 
-module.exports = {verifyToken};
+async function checkSystemUser(req,res,next){
+    const token = req.cookies.token || req.headers.authorization?.spilt(" ")[1];
+
+    if(!token){
+        return res.status(401).json({
+            message:"Unauthorized"
+        });
+    }
+
+    try {
+        const decoded = jwt.verify(token,process.env.JWT_SECRET);
+
+        const user = await userModel.findOne({_id:decoded.userId}).select("+systemUser");
+        console.log(user.systemUser);
+        if(user.systemUser !== true){
+            return res.status(403).json({
+                message:"You dont have access"
+            });
+        }
+
+        req.user = user;
+
+        next();
+    } catch (error) {
+        return res.status(401).json({
+            message:"Unauthorized"
+        });
+    }
+}
+
+module.exports = {verifyToken,checkSystemUser};

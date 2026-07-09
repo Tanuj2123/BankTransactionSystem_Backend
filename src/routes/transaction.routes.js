@@ -10,6 +10,11 @@ const transactionController = require("../controllers/transaction.controller");
 
 router.post("/",authMiddleware.verifyToken,transactionController.createTransaction);
 
+/**
+ * - POST /api/transactions/system/initial-funds
+ * - create initial funds transaction from the system user 
+ */
 
+router.post("/system/initial-funds",authMiddleware.checkSystemUser,transactionController.createInitialFundTransaction);
 
 module.exports = router;

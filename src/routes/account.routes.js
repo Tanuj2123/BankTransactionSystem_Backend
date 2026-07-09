@@ -10,7 +10,20 @@ const router = express.Router();
  */
 router.post("/",authMiddleware.verifyToken,accountController.createAccountController);
 
+/**
+ * - GET /api/accounts/
+ * - Get all accounts of the logged-in user
+ * - Protected Route
+ */
 
+router.get("/",authMiddleware.verifyToken,accountController.getUserAccountController);
+
+/**
+ * - GET /api/accounts/balance/:accountId
+ * - get account BALANCE
+ */
+
+router.get("/balance/:accountId",authMiddleware.verifyToken,accountController.getUserBalanceController);
 
 
 module.exports = router;

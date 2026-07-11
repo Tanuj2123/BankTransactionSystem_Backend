@@ -9,6 +9,9 @@ router.post("/register",authController.registerUserController);
 /* POST /api/auth/login */
 router.post("/login",authController.loginUserController);
 
+/* POST /api/auth/logout */
+router.post("/logout",authController.logoutUserController);
+
 
 
 
